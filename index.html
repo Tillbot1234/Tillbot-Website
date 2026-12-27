@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#a71919">
+  <title>TILLBOT – Minecraft Server</title>
+  <style>
+    :root { color-scheme: dark; --red:#c62828; --red2:#8f1717; --bg:#171717; --panel:#242424; --muted:#b9b9b9; }
+    * { box-sizing:border-box; }
+    body { margin:0; min-height:100vh; display:grid; place-items:center; padding:24px; color:#fff; font-family:system-ui,Arial,sans-serif; background:linear-gradient(145deg,#321010,#171717 55%); }
+    main { width:min(100%,560px); padding:32px; text-align:center; background:rgba(36,36,36,.96); border:2px solid #6f2020; border-radius:18px; box-shadow:0 18px 55px #0008; }
+    .logo { display:inline-grid; place-items:center; width:76px; height:76px; margin-bottom:12px; background:var(--red); border:4px solid #f1a0a0; border-radius:14px; font-size:38px; font-weight:900; box-shadow:inset -7px -7px #0003; }
+    h1 { margin:0; font-size:clamp(2rem,8vw,3rem); letter-spacing:.12em; }
+    .sub { margin:8px 0 26px; color:var(--muted); }
+    .status { display:flex; align-items:center; justify-content:center; gap:9px; margin:0 auto 18px; color:#ddd; }
+    .dot { width:11px; height:11px; border-radius:50%; background:#888; }
+    .dot.online { background:#35c76b; box-shadow:0 0 12px #35c76b99; }
+    .dot.offline { background:#e04a4a; }
+    .count { padding:24px 12px; background:#191919; border:1px solid #444; border-radius:14px; }
+    .number { font-size:clamp(3rem,12vw,4.5rem); line-height:1; font-weight:800; }
+    .label { margin-top:9px; color:var(--muted); }
+    .address { margin:22px 0 14px; padding:12px; background:#151515; border-radius:8px; color:#eee; overflow-wrap:anywhere; }
+    button { border:0; border-radius:9px; padding:11px 18px; color:white; background:var(--red); font:inherit; font-weight:700; cursor:pointer; }
+    button:hover { background:#e03b3b; }
+    button:disabled { opacity:.6; cursor:wait; }
+    .updated { min-height:1.4em; margin:13px 0 0; color:var(--muted); font-size:.85rem; }
+    footer { margin-top:24px; color:#888; font-size:.8rem; }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="logo" aria-hidden="true">T</div>
+    <h1>TILLBOT</h1>
+    <p class="sub">Minecraft Server</p>
+    <div class="status"><span id="dot" class="dot"></span><strong id="status">Status wird geladen …</strong></div>
+    <section class="count" aria-live="polite">
+      <div id="players" class="number">–</div>
+      <div id="player-label" class="label">Spieler online</div>
+    </section>
+    <p class="address">Tillbot1234.aternos.me</p>
+    <button id="refresh" type="button">Status aktualisieren</button>
+    <p id="updated" class="updated">Warte auf erste Abfrage …</p>
+    <footer>Serverstatus wird automatisch alle 60 Sekunden geprüft.</footer>
+  </main>
+  <script>
+    const server = "Tillbot1234.aternos.me";
+    const api = "https://api.mcsrvstat.us/3/" + encodeURIComponent(server);
+    const dot = document.getElementById("dot");
+    const statusText = document.getElementById("status");
+    const players = document.getElementById("players");
+    const playerLabel = document.getElementById("player-label");
+    const updated = document.getElementById("updated");
+    const refresh = document.getElementById("refresh");
+
+    async function updateStatus() {
+      refresh.disabled = true;
+      statusText.textContent = "Status wird geprüft …";
+      try {
+        const response = await fetch(api, { cache: "no-store" });
+        if (!response.ok) throw new Error("Status-API nicht erreichbar");
+        const data = await response.json();
+
+        if (data.online) {
+          dot.className = "dot online";
+          statusText.textContent = "Server ist online";
+          players.textContent = data.players?.online ?? 0;
+          playerLabel.textContent = "von " + (data.players?.max ?? "?") + " Spielern online";
+        } else {
+          dot.className = "dot offline";
+          statusText.textContent = "Server ist offline";
+          players.textContent = "0";
+          playerLabel.textContent = "Spieler online";
+        }
+        updated.textContent = "Zuletzt geprüft: " + new Date().toLocaleTimeString("de-DE");
+      } catch (error) {
+        dot.className = "dot";
+        statusText.textContent = "Status gerade nicht verfügbar";
+        players.textContent = "–";
+        playerLabel.textContent = "Verbindung konnte nicht geprüft werden";
+        updated.textContent = "Bitte später erneut versuchen.";
+      } finally {
+        refresh.disabled = false;
+      }
+    }
+
+    refresh.addEventListener("click", updateStatus);
+    updateStatus();
+    setInterval(updateStatus, 60000);
+  </script>
+</body>
+</html>
