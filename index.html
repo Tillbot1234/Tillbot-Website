@@ -41,11 +41,11 @@
     <p class="address">Tillbot1234.aternos.me</p>
     <button id="refresh" type="button">Status aktualisieren</button>
     <p id="updated" class="updated">Warte auf erste Abfrage …</p>
-    <footer>Wichtig: Diese Website ist nicht direkt mit Aternos verbunden. Sie fragt nur eine externe Ping-API ab. Deren Ergebnis kann verzögert oder falsch sein und ist keine sichere Anzeige des Aternos-Serverzustands. Automatische Prüfung alle 60 Sekunden.</footer>
+    <footer>Der Status wird per Minecraft-Ping direkt am Server geprüft. Automatische Prüfung alle 60 Sekunden. Der kostenlose Statusdienst kann nach Inaktivität kurz aufwachen.</footer>
   </main>
   <script>
     const server = "Tillbot1234.aternos.me";
-    const api = "https://api.mcsrvstat.us/3/" + encodeURIComponent(server);
+    const api = "https://tillbot-status-api.onrender.com/api/status";
     const dot = document.getElementById("dot");
     const statusText = document.getElementById("status");
     const players = document.getElementById("players");
@@ -63,12 +63,12 @@
 
         if (data.online) {
           dot.className = "dot online";
-          statusText.textContent = "Ping-Abfrage meldet: erreichbar";
+          statusText.textContent = "Minecraft-Server ist erreichbar";
           players.textContent = data.players?.online ?? 0;
           playerLabel.textContent = "von " + (data.players?.max ?? "?") + " Spielern online";
         } else {
           dot.className = "dot offline";
-          statusText.textContent = "Ping-Abfrage meldet: nicht erreichbar";
+          statusText.textContent = "Minecraft-Server ist nicht erreichbar";
           players.textContent = "0";
           playerLabel.textContent = "Spieler online";
         }
