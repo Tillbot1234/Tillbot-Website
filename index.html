@@ -32,7 +32,7 @@
   <main>
     <div class="logo" aria-hidden="true">T</div>
     <h1>TILLBOT</h1>
-    <p class="sub">Minecraft Server</p>
+    <p class="sub">Minecraft Server · Statusprüfung über externen Ping</p>
     <div class="status"><span id="dot" class="dot"></span><strong id="status">Status wird geladen …</strong></div>
     <section class="count" aria-live="polite">
       <div id="players" class="number">–</div>
@@ -41,7 +41,7 @@
     <p class="address">Tillbot1234.aternos.me</p>
     <button id="refresh" type="button">Status aktualisieren</button>
     <p id="updated" class="updated">Warte auf erste Abfrage …</p>
-    <footer>Serverstatus wird automatisch alle 60 Sekunden geprüft.</footer>
+    <footer>Wichtig: Diese Website ist nicht direkt mit Aternos verbunden. Sie fragt nur eine externe Ping-API ab. Deren Ergebnis kann verzögert oder falsch sein und ist keine sichere Anzeige des Aternos-Serverzustands. Automatische Prüfung alle 60 Sekunden.</footer>
   </main>
   <script>
     const server = "Tillbot1234.aternos.me";
@@ -63,12 +63,12 @@
 
         if (data.online) {
           dot.className = "dot online";
-          statusText.textContent = "Server ist online";
+          statusText.textContent = "Ping-Abfrage meldet: erreichbar";
           players.textContent = data.players?.online ?? 0;
           playerLabel.textContent = "von " + (data.players?.max ?? "?") + " Spielern online";
         } else {
           dot.className = "dot offline";
-          statusText.textContent = "Server ist offline";
+          statusText.textContent = "Ping-Abfrage meldet: nicht erreichbar";
           players.textContent = "0";
           playerLabel.textContent = "Spieler online";
         }
