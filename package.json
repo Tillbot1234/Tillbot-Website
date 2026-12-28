@@ -1,0 +1,13 @@
+{
+  "name": "tillbot-status-api",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "minecraft-server-util": "^5.4.4",
+    "express": "^4.21.2"
+  }
+}
