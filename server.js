@@ -8,6 +8,8 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 const HOST = "Tillbot1234.aternos.me";
 const FRONTEND_ORIGIN = "https://tillbot1234.github.io";
+const ADMIN_USERNAMES = new Set((process.env.ADMIN_USERNAMES || "").split(",").map(name => name.trim().toLowerCase()).filter(Boolean));
+const isAdminUsername = username => ADMIN_USERNAMES.has(String(username).toLowerCase());
 const scrypt = promisify(scryptCallback);
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.NODE_ENV === "production" ? { rejectUnauthorized: false } : undefined, max: 5 });
 
@@ -66,7 +68,7 @@ async function requireAuth(req, res, next) {
       [hashToken(token)]
     );
     if (!result.rowCount) return res.status(401).json({ error: "Sitzung abgelaufen. Bitte erneut anmelden." });
-    req.user = result.rows[0];
+    req.user = { ...result.rows[0], isAdmin: isAdminUsername(result.rows[0].username) };
     next();
   } catch (error) {
     console.error("Auth check failed:", error.message);
@@ -87,7 +89,7 @@ app.post("/api/auth/register", async (req, res) => {
       [username, salt, passwordHash]
     );
     const token = await createSession(result.rows[0].id);
-    res.status(201).json({ token, username: result.rows[0].username });
+    res.status(201).json({ token, username: result.rows[0].username, isAdmin: isAdminUsername(result.rows[0].username) });
   } catch (error) {
     if (error.code === "23505") return res.status(409).json({ error: "Dieser Benutzername ist bereits vergeben." });
     console.error("Registration failed:", error.message);
@@ -109,13 +111,13 @@ app.post("/api/auth/login", async (req, res) => {
       return res.status(401).json({ error: "Benutzername oder Passwort falsch." });
     }
     const token = await createSession(user.id);
-    res.json({ token, username: user.username });
+    res.json({ token, username: user.username, isAdmin: isAdminUsername(user.username) });
   } catch (error) {
     console.error("Login failed:", error.message);
     res.status(500).json({ error: "Anmeldung gerade nicht verfügbar." });
   }
 });
-app.get("/api/auth/me", requireAuth, (req, res) => res.json({ username: req.user.username }));
+app.get("/api/auth/me", requireAuth, (req, res) => res.json({ username: req.user.username, isAdmin: req.user.isAdmin }));
 app.post("/api/auth/logout", async (req, res) => {
   const token = req.get("authorization")?.match(/^Bearer (.+)$/i)?.[1];
   if (token) await pool.query("DELETE FROM user_sessions WHERE token_hash=$1", [hashToken(token)]);
