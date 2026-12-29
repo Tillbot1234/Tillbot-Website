@@ -27,6 +27,7 @@
     footer{display:none;text-align:center;padding:28px 16px;color:#a8b8a4;background:#111c15;border-top:3px solid #416b3e;font-size:13px}
 
     .auth-gate{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:20px;background:linear-gradient(#102017ee,#102017f5),repeating-linear-gradient(0deg,#263d2d 0 2px,transparent 2px 48px),repeating-linear-gradient(90deg,#263d2d 0 2px,transparent 2px 48px)}
+    .auth-gate[hidden]{display:none}
     .auth-card{width:min(440px,100%);padding:28px;background:#23352a;border:3px solid #65c94b;border-bottom:8px solid #315638;box-shadow:8px 8px #08110b;text-align:center}
     .auth-card h1{font-size:clamp(20px,5vw,28px);margin:10px 0 18px}
     .auth-card p{color:#c6d5c1}
@@ -40,6 +41,26 @@
   </style>
 </head>
 <body>
+<div id="auth-gate" class="auth-gate">
+  <section class="auth-card">
+    <div class="pixel-tag">⛏ TILLBOT ACCOUNT</div>
+    <h1 id="auth-title">ANMELDEN</h1>
+    <p id="auth-description">Melde dich an, um die Website zu betreten.</p>
+    <form id="login-form">
+      <input name="username" type="text" placeholder="Benutzername" minlength="3" maxlength="24" autocomplete="username" required>
+      <input name="password" type="password" placeholder="Passwort" minlength="10" maxlength="128" autocomplete="current-password" required>
+      <button class="btn" type="submit">ANMELDEN</button>
+    </form>
+    <form id="register-form" hidden>
+      <input name="username" type="text" placeholder="Benutzername" minlength="3" maxlength="24" autocomplete="username" required>
+      <input name="password" type="password" placeholder="Passwort (mind. 10 Zeichen)" minlength="10" maxlength="128" autocomplete="new-password" required>
+      <input name="confirm" type="password" placeholder="Passwort wiederholen" minlength="10" maxlength="128" autocomplete="new-password" required>
+      <button class="btn" type="submit">KONTO ERSTELLEN</button>
+    </form>
+    <div id="auth-error" role="status" aria-live="polite"></div>
+    <button id="auth-switch" class="auth-switch" type="button">Noch kein Konto? Jetzt registrieren</button>
+  </section>
+</div>
 <header class="top"><nav><a class="brand" href="#home" data-view="home">⛏ TILLBOT</a><div class="links"><a href="#home" data-view="home">Home</a><a href="#server" data-view="server">Server</a><a href="#ranks" data-view="ranks">Ränge</a><a href="#info" data-view="info">Info</a></div><button class="btn secondary" id="logout" type="button" hidden>ABMELDEN</button></nav></header>
 <main>
 <div class="view active" id="home"><section class="hero"><div><span class="pixel-tag">✦ Dein Minecraft-Abenteuer ✦</span><h1>TILLBOT<br>SERVER</h1><p>Baue, entdecke und spiele gemeinsam. Dein nächstes Abenteuer wartet schon!</p><div class="actions"><a class="btn" href="#server" data-view="server">JETZT BEITRETEN</a><a class="btn secondary" href="#ranks" data-view="ranks">RÄNGE ANSEHEN</a></div></div></section></div>
