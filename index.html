@@ -38,6 +38,28 @@
     #logout{padding:8px 11px;font-size:12px;box-shadow:none;border-bottom-width:3px}
     @media(max-width:700px){#logout{font-size:10px;padding:7px 8px}}
     @media(max-width:700px){nav{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px 10px;padding:10px 12px;min-height:96px}.brand{font-size:11px;white-space:nowrap}.admin-badge{margin:0;font-size:9px;padding:5px}.links{grid-column:1/-1;grid-row:2;display:flex;width:100%;gap:0;justify-content:space-between;align-items:center;font-size:13px;white-space:nowrap}.links a{padding:7px 3px}.view{height:calc(100dvh - 96px)}.hero{height:calc(100dvh - 96px);min-height:0;padding:35px 16px}.cards,.features{grid-template-columns:1fr}.status-grid{grid-template-columns:1fr}.players{text-align:left}.panel{padding:18px}.iprow{align-items:stretch;flex-direction:column}.iprow .btn{width:100%}.view#ranks{overflow-y:auto}.view#ranks .section{height:auto;min-height:100%;justify-content:flex-start;padding:28px 0 40px}.rank{padding:18px 14px}.rank .gem{font-size:34px}.rank h3{margin:10px 0;font-size:15px}.rank p{min-height:0;margin:8px 0}.rank-perks{margin:8px 0 0}.rank-perks li{margin:7px 0}}
+
+    /* Mobile layout overrides */
+    @media(max-width:700px){
+      nav{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 10px;padding:10px 12px;min-height:0}
+      nav .brand{order:1;flex:1 1 auto;font-size:11px;white-space:nowrap}
+      nav #admin-badge{order:2;flex:0 0 auto;margin:0;font-size:9px;padding:5px}
+      nav #logout{order:3;flex:0 0 auto;margin-left:auto;font-size:10px;padding:7px 8px}
+      nav .links{order:4;flex:1 0 100%;width:100%;display:flex;justify-content:space-between;gap:4px;font-size:12px;white-space:nowrap}
+      nav .links a{padding:7px 2px}
+      .view{height:calc(100dvh - 104px)}
+      .hero{height:calc(100dvh - 104px);padding:24px 12px}
+      .view#ranks{height:calc(100dvh - 104px);overflow-y:auto;overscroll-behavior:contain}
+      .view#ranks .section{height:auto;min-height:100%;justify-content:flex-start;padding:24px 0 36px}
+      .view#ranks .section-sub{margin:0 auto 18px}
+      .cards{grid-template-columns:minmax(0,1fr);gap:14px}
+      .rank{padding:16px 14px}
+      .rank .gem{font-size:32px}
+      .rank h3{margin:8px 0;font-size:14px}
+      .rank p{min-height:0;margin:6px 0}
+      .rank-perks{display:block;width:max-content;max-width:100%;margin:10px auto 0;padding:0;text-align:left;line-height:1.35}
+      .rank-perks li{margin:6px 0}
+    }
   </style>
 </head>
 <body>
