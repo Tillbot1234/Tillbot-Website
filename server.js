@@ -1,69 +1,152 @@
 import express from "express";
 import { status } from "minecraft-server-util";
+import pg from "pg";
+import { randomBytes, scrypt as scryptCallback, timingSafeEqual, createHash } from "node:crypto";
+import { promisify } from "node:util";
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 const HOST = "Tillbot1234.aternos.me";
+const FRONTEND_ORIGIN = "https://tillbot1234.github.io";
+const scrypt = promisify(scryptCallback);
+const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.NODE_ENV === "production" ? { rejectUnauthorized: false } : undefined, max: 5 });
+
+app.use((req, res, next) => {
+  res.setHeader("Access-Control-Allow-Origin", FRONTEND_ORIGIN);
+  res.setHeader("Vary", "Origin");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
+  res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+  if (req.method === "OPTIONS") return res.sendStatus(204);
+  next();
+});
+app.use(express.json({ limit: "10kb" }));
+
+async function initDb() {
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS users (
+      id BIGSERIAL PRIMARY KEY,
+      username VARCHAR(24) UNIQUE NOT NULL,
+      password_salt TEXT NOT NULL,
+      password_hash TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE TABLE IF NOT EXISTS user_sessions (
+      token_hash TEXT PRIMARY KEY,
+      user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      expires_at TIMESTAMPTZ NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE INDEX IF NOT EXISTS user_sessions_expiry_idx ON user_sessions(expires_at);
+  `);
+}
+const hashToken = token => createHash("sha256").update(token).digest("hex");
+async function makePasswordHash(password, salt) {
+  return (await scrypt(password, salt, 64)).toString("hex");
+}
+function validUsername(value) {
+  return typeof value === "string" && /^[A-Za-z0-9_]{3,24}$/.test(value);
+}
+function validPassword(value) {
+  return typeof value === "string" && value.length >= 10 && value.length <= 128;
+}
+async function createSession(userId) {
+  const token = randomBytes(32).toString("base64url");
+  await pool.query(
+    "INSERT INTO user_sessions(token_hash,user_id,expires_at) VALUES($1,$2,NOW()+INTERVAL '7 days')",
+    [hashToken(token), userId]
+  );
+  return token;
+}
+async function requireAuth(req, res, next) {
+  try {
+    const token = req.get("authorization")?.match(/^Bearer (.+)$/i)?.[1];
+    if (!token) return res.status(401).json({ error: "Bitte anmelden." });
+    const result = await pool.query(
+      "SELECT u.id,u.username FROM user_sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>NOW()",
+      [hashToken(token)]
+    );
+    if (!result.rowCount) return res.status(401).json({ error: "Sitzung abgelaufen. Bitte erneut anmelden." });
+    req.user = result.rows[0];
+    next();
+  } catch (error) {
+    console.error("Auth check failed:", error.message);
+    res.status(500).json({ error: "Anmeldung gerade nicht verfügbar." });
+  }
+}
 
 app.get("/healthz", (_req, res) => res.json({ ok: true }));
+app.post("/api/auth/register", async (req, res) => {
+  try {
+    const { username, password } = req.body ?? {};
+    if (!validUsername(username)) return res.status(400).json({ error: "Benutzername: 3–24 Zeichen, nur Buchstaben, Zahlen und _." });
+    if (!validPassword(password)) return res.status(400).json({ error: "Das Passwort muss 10 bis 128 Zeichen lang sein." });
+    const salt = randomBytes(16).toString("hex");
+    const passwordHash = await makePasswordHash(password, salt);
+    const result = await pool.query(
+      "INSERT INTO users(username,password_salt,password_hash) VALUES($1,$2,$3) RETURNING id,username",
+      [username, salt, passwordHash]
+    );
+    const token = await createSession(result.rows[0].id);
+    res.status(201).json({ token, username: result.rows[0].username });
+  } catch (error) {
+    if (error.code === "23505") return res.status(409).json({ error: "Dieser Benutzername ist bereits vergeben." });
+    console.error("Registration failed:", error.message);
+    res.status(500).json({ error: "Konto konnte nicht erstellt werden." });
+  }
+});
+app.post("/api/auth/login", async (req, res) => {
+  try {
+    const { username, password } = req.body ?? {};
+    if (!validUsername(username) || typeof password !== "string" || password.length > 128) {
+      return res.status(401).json({ error: "Benutzername oder Passwort falsch." });
+    }
+    const result = await pool.query("SELECT id,username,password_salt,password_hash FROM users WHERE LOWER(username)=LOWER($1)", [username]);
+    if (!result.rowCount) return res.status(401).json({ error: "Benutzername oder Passwort falsch." });
+    const user = result.rows[0];
+    const candidate = Buffer.from(await makePasswordHash(password, user.password_salt), "hex");
+    const expected = Buffer.from(user.password_hash, "hex");
+    if (candidate.length !== expected.length || !timingSafeEqual(candidate, expected)) {
+      return res.status(401).json({ error: "Benutzername oder Passwort falsch." });
+    }
+    const token = await createSession(user.id);
+    res.json({ token, username: user.username });
+  } catch (error) {
+    console.error("Login failed:", error.message);
+    res.status(500).json({ error: "Anmeldung gerade nicht verfügbar." });
+  }
+});
+app.get("/api/auth/me", requireAuth, (req, res) => res.json({ username: req.user.username }));
+app.post("/api/auth/logout", async (req, res) => {
+  const token = req.get("authorization")?.match(/^Bearer (.+)$/i)?.[1];
+  if (token) await pool.query("DELETE FROM user_sessions WHERE token_hash=$1", [hashToken(token)]);
+  res.json({ ok: true });
+});
 
 function getText(value) {
   if (typeof value === "string") return value;
   if (Array.isArray(value)) return value.map(getText).join(" ");
-  if (value && typeof value === "object") {
-    return Object.values(value).map(getText).join(" ");
-  }
+  if (value && typeof value === "object") return Object.values(value).map(getText).join(" ");
   return "";
 }
-
 app.get("/api/status", async (_req, res) => {
   res.set("Cache-Control", "no-store");
   try {
     const result = await status(HOST, 25565, { timeout: 7000, enableSRV: true });
-
-    // Aternos keeps the domain reachable while the actual server is stopped.
-    // In that case its proxy answers the Minecraft ping with an offline MOTD.
     const motd = getText(result.description).replace(/§[0-9a-fk-or]/gi, " ");
     const version = String(result.version?.name ?? "");
     const offlineMessage =
       /server\s+is\s+offline|this\s+server\s+is\s+offline|server\s+offline|start\s+(?:your|the)\s+server/i.test(motd) ||
       /server\s+is\s+offline|server\s+offline/i.test(version);
-
-    if (offlineMessage) {
-      return res.json({
-        online: false,
-        host: HOST,
-        players: { online: 0, max: null },
-        checkedAt: new Date().toISOString(),
-        source: "aternos-offline-motd",
-        reason: "Aternos meldet, dass der Server ausgeschaltet ist."
-      });
-    }
-
-    return res.json({
-      online: true,
-      host: HOST,
-      players: {
-        online: result.players.online,
-        max: result.players.max
-      },
-      version,
-      motd,
-      checkedAt: new Date().toISOString(),
-      source: "minecraft-java-ping"
-    });
+    if (offlineMessage) return res.json({ online: false, host: HOST, players: { online: 0, max: null }, checkedAt: new Date().toISOString(), source: "aternos-offline-motd", reason: "Aternos meldet, dass der Server ausgeschaltet ist." });
+    return res.json({ online: true, host: HOST, players: { online: result.players.online, max: result.players.max }, version, motd, checkedAt: new Date().toISOString(), source: "minecraft-java-ping" });
   } catch (_error) {
-    return res.json({
-      online: false,
-      host: HOST,
-      players: { online: 0, max: null },
-      checkedAt: new Date().toISOString(),
-      source: "minecraft-java-ping",
-      reason: "Server antwortet nicht auf den Minecraft-Ping."
-    });
+    return res.json({ online: false, host: HOST, players: { online: 0, max: null }, checkedAt: new Date().toISOString(), source: "minecraft-java-ping", reason: "Server antwortet nicht auf den Minecraft-Ping." });
   }
 });
 
-app.listen(PORT, "0.0.0.0", () => {
-  console.log(`TILLBOT status API listening on ${PORT}`);
+initDb().then(() => {
+  app.listen(PORT, "0.0.0.0", () => console.log(`TILLBOT API listening on ${PORT}`));
+}).catch(error => {
+  console.error("Database initialization failed:", error);
+  process.exit(1);
 });
