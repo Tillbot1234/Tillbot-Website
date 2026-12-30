@@ -38,7 +38,7 @@ async function initDb() {
       expires_at TIMESTAMPTZ NOT NULL,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
-    CREATE INDEX IF NOT EXISTS user_sessions_expiry_idx ON user_sessions(expires_at);
+    CREATE INDEX IF NOT EXISTS user_sessions_expiry_idx ON user_sessions(expires_at);\n    CREATE TABLE IF NOT EXISTS tcoin_wallets (\n      user_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,\n      balance BIGINT NOT NULL DEFAULT 0 CHECK (balance >= 0),\n      last_daily_reward DATE\n    );
   `);
 }
 const hashToken = token => createHash("sha256").update(token).digest("hex");
@@ -118,7 +118,34 @@ app.post("/api/auth/login", async (req, res) => {
   }
 });
 app.get("/api/auth/me", requireAuth, (req, res) => res.json({ username: req.user.username, isAdmin: req.user.isAdmin }));
-app.post("/api/auth/logout", async (req, res) => {
+
+app.get("/api/coins/me", requireAuth, async (req, res) => {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query(
+      "INSERT INTO tcoin_wallets(user_id,balance) VALUES($1,0) ON CONFLICT(user_id) DO NOTHING",
+      [req.user.id]
+    );
+    const reward = await client.query(
+      "UPDATE tcoin_wallets SET balance=balance+100,last_daily_reward=CURRENT_DATE WHERE user_id=$1 AND last_daily_reward IS DISTINCT FROM CURRENT_DATE RETURNING balance",
+      [req.user.id]
+    );
+    const wallet = reward.rowCount
+      ? reward.rows[0]
+      : (await client.query("SELECT balance FROM tcoin_wallets WHERE user_id=$1", [req.user.id])).rows[0];
+    await client.query("COMMIT");
+    res.set("Cache-Control", "no-store");
+    res.json({ balance: Number(wallet.balance), dailyReward: reward.rowCount === 1, rewardAmount: 100 });
+  } catch (error) {
+    await client.query("ROLLBACK");
+    console.error("T-Coins balance failed:", error.message);
+    res.status(500).json({ error: "T-Coins konnten gerade nicht geladen werden." });
+  } finally {
+    client.release();
+  }
+});
+\napp.post("/api/auth/logout", async (req, res) => {
   const token = req.get("authorization")?.match(/^Bearer (.+)$/i)?.[1];
   if (token) await pool.query("DELETE FROM user_sessions WHERE token_hash=$1", [hashToken(token)]);
   res.json({ ok: true });
