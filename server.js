@@ -145,7 +145,8 @@ app.get("/api/coins/me", requireAuth, async (req, res) => {
     client.release();
   }
 });
-\napp.post("/api/auth/logout", async (req, res) => {
+
+app.post("/api/auth/logout", async (req, res) => {
   const token = req.get("authorization")?.match(/^Bearer (.+)$/i)?.[1];
   if (token) await pool.query("DELETE FROM user_sessions WHERE token_hash=$1", [hashToken(token)]);
   res.json({ ok: true });
