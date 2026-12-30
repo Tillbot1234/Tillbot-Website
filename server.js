@@ -40,7 +40,14 @@ async function initDb() {
     );
     CREATE INDEX IF NOT EXISTS user_sessions_expiry_idx ON user_sessions(expires_at);\n    CREATE TABLE IF NOT EXISTS tcoin_wallets (\n      user_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,\n      balance BIGINT NOT NULL DEFAULT 0 CHECK (balance >= 0),\n      last_daily_reward DATE\n    );
   `);
-}
+}  await pool.query(`
+    CREATE TABLE IF NOT EXISTS user_ranks (
+      user_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      rank_key TEXT NOT NULL DEFAULT 'player' CHECK (rank_key IN ('player','vipplus','supreme')),
+      purchased_at TIMESTAMPTZ
+    );
+  `);
+
 const hashToken = token => createHash("sha256").update(token).digest("hex");
 async function makePasswordHash(password, salt) {
   return (await scrypt(password, salt, 64)).toString("hex");
@@ -144,6 +151,49 @@ app.get("/api/coins/me", requireAuth, async (req, res) => {
   } finally {
     client.release();
   }
+});
+
+app.get("/api/ranks/me", requireAuth, async (req, res) => {
+  try {
+    const result = await pool.query("SELECT rank_key FROM user_ranks WHERE user_id=$1", [req.user.id]);
+    res.set("Cache-Control", "no-store");
+    res.json({ rank: result.rows[0]?.rank_key || "player" });
+  } catch (error) {
+    console.error("Rank lookup failed:", error.message);
+    res.status(500).json({ error: "Rang konnte nicht geladen werden." });
+  }
+});
+app.post("/api/ranks/purchase", requireAuth, async (req, res) => {
+  const prices = { vipplus: 1000, supreme: 3500 };
+  const rank = req.body?.rank;
+  if (!Object.hasOwn(prices, rank)) return res.status(400).json({ error: "Ungültiger Rang." });
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("INSERT INTO tcoin_wallets(user_id,balance) VALUES($1,0) ON CONFLICT(user_id) DO NOTHING", [req.user.id]);
+    await client.query("INSERT INTO user_ranks(user_id,rank_key) VALUES($1,'player') ON CONFLICT(user_id) DO NOTHING", [req.user.id]);
+    const wallet = await client.query("SELECT balance FROM tcoin_wallets WHERE user_id=$1 FOR UPDATE", [req.user.id]);
+    const current = await client.query("SELECT rank_key FROM user_ranks WHERE user_id=$1 FOR UPDATE", [req.user.id]);
+    const order = { player: 0, vipplus: 1, supreme: 2 };
+    if (order[current.rows[0].rank_key] >= order[rank]) {
+      await client.query("ROLLBACK");
+      return res.status(409).json({ error: "Du besitzt diesen Rang bereits oder einen höheren." });
+    }
+    const price = prices[rank], balance = Number(wallet.rows[0].balance);
+    if (balance < price) {
+      await client.query("ROLLBACK");
+      return res.status(400).json({ error: "Nicht genug T-Coins. Du brauchst " + price.toLocaleString("de-DE") + " T-Coins." });
+    }
+    const updated = await client.query("UPDATE tcoin_wallets SET balance=balance-$2 WHERE user_id=$1 RETURNING balance", [req.user.id, price]);
+    await client.query("UPDATE user_ranks SET rank_key=$2,purchased_at=NOW() WHERE user_id=$1", [req.user.id, rank]);
+    await client.query("COMMIT");
+    res.set("Cache-Control", "no-store");
+    res.json({ ok: true, rank, balance: Number(updated.rows[0].balance), price });
+  } catch (error) {
+    await client.query("ROLLBACK");
+    console.error("Rank purchase failed:", error.message);
+    res.status(500).json({ error: "Kauf gerade nicht möglich." });
+  } finally { client.release(); }
 });
 
 app.post("/api/auth/logout", async (req, res) => {
