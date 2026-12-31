@@ -49,6 +49,15 @@ async function initDb() {
       rank_key TEXT NOT NULL DEFAULT 'player' CHECK (rank_key IN ('player','vipplus','supreme')),
       purchased_at TIMESTAMPTZ
     );
+    CREATE TABLE IF NOT EXISTS rank_purchases (
+      id BIGSERIAL PRIMARY KEY,
+      user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      username VARCHAR(24) NOT NULL,
+      rank_key TEXT NOT NULL CHECK (rank_key IN ('vipplus','supreme')),
+      price BIGINT NOT NULL,
+      purchased_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE INDEX IF NOT EXISTS rank_purchases_date_idx ON rank_purchases(purchased_at DESC);
   `);
 }
 const hashToken = token => createHash("sha256").update(token).digest("hex");
@@ -166,6 +175,19 @@ app.get("/api/ranks/me", requireAuth, async (req, res) => {
     res.status(500).json({ error: "Rang konnte nicht geladen werden." });
   }
 });
+app.get("/api/admin/purchases", requireAuth, async (req, res) => {
+  if (!req.user.isAdmin) return res.status(403).json({ error: "Keine Berechtigung." });
+  try {
+    const result = await pool.query(
+      "SELECT id,username,rank_key,price,purchased_at FROM rank_purchases ORDER BY purchased_at DESC LIMIT 200"
+    );
+    res.set("Cache-Control", "no-store");
+    res.json({ purchases: result.rows });
+  } catch (error) {
+    console.error("Admin purchase history failed:", error.message);
+    res.status(500).json({ error: "Kaufhistorie konnte nicht geladen werden." });
+  }
+});
 app.post("/api/ranks/purchase", requireAuth, async (req, res) => {
   const prices = { vipplus: 1000, supreme: 3500 };
   const rank = req.body?.rank;
@@ -189,6 +211,7 @@ app.post("/api/ranks/purchase", requireAuth, async (req, res) => {
     }
     const updated = await client.query("UPDATE tcoin_wallets SET balance=balance-$2 WHERE user_id=$1 RETURNING balance", [req.user.id, price]);
     await client.query("UPDATE user_ranks SET rank_key=$2,purchased_at=NOW() WHERE user_id=$1", [req.user.id, rank]);
+    await client.query("INSERT INTO rank_purchases(user_id,username,rank_key,price) VALUES($1,$2,$3,$4)", [req.user.id, req.user.username, rank, price]);
     await client.query("COMMIT");
     res.set("Cache-Control", "no-store");
     res.json({ ok: true, rank, balance: Number(updated.rows[0].balance), price });
