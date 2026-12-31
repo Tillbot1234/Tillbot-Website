@@ -188,6 +188,65 @@ app.get("/api/admin/purchases", requireAuth, async (req, res) => {
     res.status(500).json({ error: "Kaufhistorie konnte nicht geladen werden." });
   }
 });
+
+app.post("/api/admin/console", requireAuth, async (req, res) => {
+  if (!req.user.isAdmin) return res.status(403).json({ error: "Keine Berechtigung." });
+  const raw = typeof req.body?.command === "string" ? req.body.command.trim() : "";
+  if (!raw || raw.length > 160) return res.status(400).json({ error: "Befehl fehlt oder ist zu lang." });
+  const parts = raw.replace(/^\//, "").split(/\s+/);
+  const command = (parts.shift() || "").toLowerCase();
+  const usage = "Befehle: /help | /balance <konto> | /coins add <konto> <menge> | /coins set <konto> <menge> | /coins remove <konto> <menge> | /rank set <konto> <player|vipplus|supreme>";
+  try {
+    if (command === "help") return res.json({ output: usage });
+    if (command === "balance") {
+      if (parts.length !== 1) return res.status(400).json({ error: "Verwendung: /balance <konto>" });
+      const user = await pool.query("SELECT id,username FROM users WHERE LOWER(username)=LOWER($1)", [parts[0]]);
+      if (!user.rowCount) return res.status(404).json({ error: "Konto nicht gefunden." });
+      const wallet = await pool.query("SELECT balance FROM tcoin_wallets WHERE user_id=$1", [user.rows[0].id]);
+      const rank = await pool.query("SELECT rank_key FROM user_ranks WHERE user_id=$1", [user.rows[0].id]);
+      return res.json({ output: user.rows[0].username + ": " + Number(wallet.rows[0]?.balance || 0).toLocaleString("de-DE") + " T-Coins | Rang: " + (rank.rows[0]?.rank_key || "player") });
+    }
+    if (command === "coins") {
+      const action = (parts[0] || "").toLowerCase(), username = parts[1], amountText = parts[2];
+      const amount = Number(amountText);
+      if (!["add","set","remove"].includes(action) || !username || parts.length !== 3 || !/^\d+$/.test(amountText || "") || !Number.isSafeInteger(amount) || amount < 0 || amount > 1000000000) {
+        return res.status(400).json({ error: "Verwendung: /coins <add|set|remove> <konto> <menge> (0 bis 1.000.000.000)" });
+      }
+      const user = await pool.query("SELECT id,username FROM users WHERE LOWER(username)=LOWER($1)", [username]);
+      if (!user.rowCount) return res.status(404).json({ error: "Konto nicht gefunden." });
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        await client.query("INSERT INTO tcoin_wallets(user_id,balance) VALUES($1,0) ON CONFLICT(user_id) DO NOTHING", [user.rows[0].id]);
+        const sql = action === "add"
+          ? "UPDATE tcoin_wallets SET balance=balance+$2 WHERE user_id=$1 RETURNING balance"
+          : action === "set"
+            ? "UPDATE tcoin_wallets SET balance=$2 WHERE user_id=$1 RETURNING balance"
+            : "UPDATE tcoin_wallets SET balance=balance-$2 WHERE user_id=$1 AND balance >= $2 RETURNING balance";
+        const updated = await client.query(sql, [user.rows[0].id, amount]);
+        if (!updated.rowCount) { await client.query("ROLLBACK"); return res.status(400).json({ error: "Nicht genug T-Coins zum Abziehen." }); }
+        await client.query("COMMIT");
+        return res.json({ output: user.rows[0].username + " hat jetzt " + Number(updated.rows[0].balance).toLocaleString("de-DE") + " T-Coins." });
+      } catch (error) { await client.query("ROLLBACK"); throw error; }
+      finally { client.release(); }
+    }
+    if (command === "rank") {
+      if ((parts[0] || "").toLowerCase() !== "set" || parts.length !== 3 || !["player","vipplus","supreme"].includes((parts[2] || "").toLowerCase())) {
+        return res.status(400).json({ error: "Verwendung: /rank set <konto> <player|vipplus|supreme>" });
+      }
+      const user = await pool.query("SELECT id,username FROM users WHERE LOWER(username)=LOWER($1)", [parts[1]]);
+      if (!user.rowCount) return res.status(404).json({ error: "Konto nicht gefunden." });
+      const rank = parts[2].toLowerCase();
+      await pool.query("INSERT INTO user_ranks(user_id,rank_key,purchased_at) VALUES($1,$2,CASE WHEN $2='player' THEN NULL ELSE NOW() END) ON CONFLICT(user_id) DO UPDATE SET rank_key=EXCLUDED.rank_key,purchased_at=EXCLUDED.purchased_at", [user.rows[0].id, rank]);
+      return res.json({ output: "Rang von " + user.rows[0].username + " wurde auf " + rank.toUpperCase() + " gesetzt." });
+    }
+    return res.status(400).json({ error: usage });
+  } catch (error) {
+    console.error("Admin console command failed:", error.message);
+    return res.status(500).json({ error: "Befehl konnte nicht ausgeführt werden." });
+  }
+});
+
 app.post("/api/ranks/purchase", requireAuth, async (req, res) => {
   const prices = { vipplus: 1000, supreme: 3500 };
   const rank = req.body?.rank;
