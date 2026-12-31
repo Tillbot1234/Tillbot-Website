@@ -38,16 +38,19 @@ async function initDb() {
       expires_at TIMESTAMPTZ NOT NULL,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
-    CREATE INDEX IF NOT EXISTS user_sessions_expiry_idx ON user_sessions(expires_at);\n    CREATE TABLE IF NOT EXISTS tcoin_wallets (\n      user_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,\n      balance BIGINT NOT NULL DEFAULT 0 CHECK (balance >= 0),\n      last_daily_reward DATE\n    );
-  `);
-}  await pool.query(`
+    CREATE INDEX IF NOT EXISTS user_sessions_expiry_idx ON user_sessions(expires_at);
+    CREATE TABLE IF NOT EXISTS tcoin_wallets (
+      user_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      balance BIGINT NOT NULL DEFAULT 0 CHECK (balance >= 0),
+      last_daily_reward DATE
+    );
     CREATE TABLE IF NOT EXISTS user_ranks (
       user_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
       rank_key TEXT NOT NULL DEFAULT 'player' CHECK (rank_key IN ('player','vipplus','supreme')),
       purchased_at TIMESTAMPTZ
     );
   `);
-
+}
 const hashToken = token => createHash("sha256").update(token).digest("hex");
 async function makePasswordHash(password, salt) {
   return (await scrypt(password, salt, 64)).toString("hex");
