@@ -26,7 +26,8 @@
     .features{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}.feature{padding:20px;text-align:center;background:#213428;border:2px solid #476c43}.feature b{display:block;margin:9px 0;color:#b5ed9c}.feature span{font-size:28px}
     footer{display:none;text-align:center;padding:28px 16px;color:#a8b8a4;background:#111c15;border-top:3px solid #416b3e;font-size:13px}
 
-    .auth-gate{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:20px;background:linear-gradient(#102017ee,#102017f5),repeating-linear-gradient(0deg,#263d2d 0 2px,transparent 2px 48px),repeating-linear-gradient(90deg,#263d2d 0 2px,transparent 2px 48px)}
+    .admin-nav-btn{background:#e2bd52;border-bottom-color:#9c7d27;color:#17251b;font-size:12px;padding:8px 10px;box-shadow:none;white-space:nowrap}.admin-nav-btn:hover{background:#f2d36b;color:#17251b}
+     .auth-gate{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:20px;background:linear-gradient(#102017ee,#102017f5),repeating-linear-gradient(0deg,#263d2d 0 2px,transparent 2px 48px),repeating-linear-gradient(90deg,#263d2d 0 2px,transparent 2px 48px)}
     [hidden]{display:none!important}
     .auth-card{width:min(440px,100%);padding:28px;background:#23352a;border:3px solid #65c94b;border-bottom:8px solid #315638;box-shadow:8px 8px #08110b;text-align:center}
     .auth-card h1{font-size:clamp(20px,5vw,28px);margin:10px 0 18px}
@@ -44,6 +45,8 @@
       nav{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 10px;padding:10px 12px;min-height:0}
       nav .brand{order:1;flex:1 1 auto;font-size:11px;white-space:nowrap}
       nav #admin-badge{order:2;flex:0 0 auto;margin:0;font-size:9px;padding:5px}
+       nav #admin-nav{order:3;flex:0 0 auto;margin-left:auto;font-size:10px;padding:7px 8px}
+       nav #logout{order:4}
       nav #logout{order:3;flex:0 0 auto;margin-left:auto;font-size:10px;padding:7px 8px}
       nav .links{order:4;flex:1 0 100%;width:100%;display:flex;justify-content:space-between;gap:4px;font-size:12px;white-space:nowrap}
       nav .links a{padding:7px 2px}
@@ -83,7 +86,7 @@
     <button id="auth-switch" class="auth-switch" type="button">Noch kein Konto? Jetzt registrieren</button>
   </section>
 </div>
-<header class="top"><nav><a class="brand" href="#home" data-view="home">⛏ TILLBOT</a><span id="admin-badge" class="admin-badge" hidden>ADMIN</span><div class="links"><a href="#home" data-view="home">Home</a><a href="#server" data-view="server">Server</a><a href="#ranks" data-view="ranks">Ränge</a><a href="#coins" data-view="coins">T-Coins</a><a href="#admin" data-view="admin" id="admin-nav" hidden>Admin-Console</a><a href="#info" data-view="info">Info</a></div><button class="btn secondary" id="logout" type="button" hidden>ABMELDEN</button></nav></header>
+<header class="top"><nav><a class="brand" href="#home" data-view="home">⛏ TILLBOT</a><span id="admin-badge" class="admin-badge" hidden>ADMIN</span><a href="#admin" data-view="admin" id="admin-nav" class="btn admin-nav-btn" hidden>ADMIN-CONSOLE</a><div class="links"><a href="#home" data-view="home">Home</a><a href="#server" data-view="server">Server</a><a href="#ranks" data-view="ranks">Ränge</a><a href="#coins" data-view="coins">T-Coins</a><a href="#info" data-view="info">Info</a></div><button class="btn secondary" id="logout" type="button" hidden>ABMELDEN</button></nav></header>
 <main>
 <div class="view active" id="home"><section class="hero"><div><span class="pixel-tag">✦ Dein Minecraft-Abenteuer ✦</span><h1>TILLBOT<br>SERVER</h1><p>Baue, entdecke und spiele gemeinsam. Dein nächstes Abenteuer wartet schon!</p><div class="actions"><a class="btn" href="#server" data-view="server">JETZT BEITRETEN</a><a class="btn secondary" href="#ranks" data-view="ranks">RÄNGE ANSEHEN</a></div></div></section></div>
 <div class="view" id="server"><div class="wrap">
