@@ -173,15 +173,15 @@ app.get("/api/coins/me", requireAuth, async (req, res) => {
       [req.user.id]
     );
     const reward = await client.query(
-      "UPDATE tcoin_wallets SET balance=balance+100,last_daily_reward=CURRENT_DATE WHERE user_id=$1 AND last_daily_reward IS DISTINCT FROM CURRENT_DATE RETURNING balance",
-      [req.user.id]
+      "UPDATE tcoin_wallets SET balance=balance+$2,last_daily_reward=CURRENT_DATE WHERE user_id=$1 AND last_daily_reward IS DISTINCT FROM CURRENT_DATE RETURNING balance",
+      [req.user.id, (await client.query("SELECT rank_key FROM user_ranks WHERE user_id=$1", [req.user.id])).rows[0]?.rank_key === "titan" ? 300 : 100]
     );
     const wallet = reward.rowCount
       ? reward.rows[0]
       : (await client.query("SELECT balance FROM tcoin_wallets WHERE user_id=$1", [req.user.id])).rows[0];
     await client.query("COMMIT");
     res.set("Cache-Control", "no-store");
-    res.json({ balance: Number(wallet.balance), dailyReward: reward.rowCount === 1, rewardAmount: 100 });
+    res.json({ balance: Number(wallet.balance), dailyReward: reward.rowCount === 1, rewardAmount: (await client.query("SELECT rank_key FROM user_ranks WHERE user_id=$1", [req.user.id])).rows[0]?.rank_key === "titan" ? 300 : 100 });
   } catch (error) {
     await client.query("ROLLBACK");
     console.error("T-Coins balance failed:", error.message);
