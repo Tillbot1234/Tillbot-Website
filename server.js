@@ -196,7 +196,7 @@ app.get("/api/quests/daily", requireAuth, async (req, res) => {
     const quest = getDailyQuest(day.rows[0].today);
     const claim = await pool.query("SELECT 1 FROM tcoin_quest_claims WHERE user_id=$1 AND quest_date=CURRENT_DATE AND quest_key=$2", [req.user.id, quest.key]);
     res.set("Cache-Control", "no-store");
-    res.json({ question: quest.question, reward: 25, claimed: claim.rowCount > 0 });
+    res.json({ question: quest.question, reward: 200, claimed: claim.rowCount > 0 });
   } catch (error) {
     console.error("Daily quest lookup failed:", error.message);
     res.status(500).json({ error: "Tagesquest konnte nicht geladen werden." });
@@ -216,7 +216,7 @@ app.post("/api/quests/daily/claim", requireAuth, async (req, res) => {
       return res.status(400).json({ error: "Leider nicht richtig. Versuch es noch einmal!" });
     }
     const inserted = await client.query(
-      "INSERT INTO tcoin_quest_claims(user_id,quest_date,quest_key,reward) VALUES($1,CURRENT_DATE,$2,25) ON CONFLICT DO NOTHING RETURNING reward",
+      "INSERT INTO tcoin_quest_claims(user_id,quest_date,quest_key,reward) VALUES($1,CURRENT_DATE,$2,200) ON CONFLICT DO NOTHING RETURNING reward",
       [req.user.id, quest.key]
     );
     if (!inserted.rowCount) {
@@ -224,10 +224,10 @@ app.post("/api/quests/daily/claim", requireAuth, async (req, res) => {
       return res.status(409).json({ error: "Diese Tagesquest hast du bereits abgeschlossen." });
     }
     await client.query("INSERT INTO tcoin_wallets(user_id,balance) VALUES($1,0) ON CONFLICT(user_id) DO NOTHING", [req.user.id]);
-    const wallet = await client.query("UPDATE tcoin_wallets SET balance=balance+25 WHERE user_id=$1 RETURNING balance", [req.user.id]);
+    const wallet = await client.query("UPDATE tcoin_wallets SET balance=balance+200 WHERE user_id=$1 RETURNING balance", [req.user.id]);
     await client.query("COMMIT");
     res.set("Cache-Control", "no-store");
-    res.json({ ok: true, reward: 25, balance: Number(wallet.rows[0].balance) });
+    res.json({ ok: true, reward: 200, balance: Number(wallet.rows[0].balance) });
   } catch (error) {
     await client.query("ROLLBACK");
     console.error("Daily quest claim failed:", error.message);
