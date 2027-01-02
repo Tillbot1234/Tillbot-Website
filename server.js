@@ -1,3 +1,4 @@
+// Render redeploy trigger: daily quest API reward is 200 T-Coins.
 import express from "express";
 import { status } from "minecraft-server-util";
 import pg from "pg";
