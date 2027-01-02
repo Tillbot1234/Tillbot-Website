@@ -107,7 +107,7 @@
 <footer>© 2026 TILLBOT Minecraft Server · Nicht mit Mojang oder Microsoft verbunden.</footer>
 <script>
 const AUTH_API="https://tillbot-status-api.onrender.com/api/auth";
-let authToken=sessionStorage.getItem("tillbot_session")||"";
+let authToken=(()=>{try{return localStorage.getItem("tillbot_session")||sessionStorage.getItem("tillbot_session")||"";}catch{return sessionStorage.getItem("tillbot_session")||"";}})();
 const adminBadge=document.getElementById("admin-badge");
 const gate=document.getElementById("auth-gate"),loginForm=document.getElementById("login-form"),registerForm=document.getElementById("register-form"),authTitle=document.getElementById("auth-title"),authDescription=document.getElementById("auth-description"),authError=document.getElementById("auth-error"),authSwitch=document.getElementById("auth-switch"),logoutButton=document.getElementById("logout");
 let authMode="login";
@@ -122,8 +122,8 @@ async function buyRank(rank){const button=document.getElementById(rank==="vipplu
 async function authRequest(path,body){const response=await fetch(AUTH_API+path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||"Anmeldung fehlgeschlagen.");return data;}
 // Auth form handlers are attached by the isolated auth script below.
 // Auth form handlers are attached by the isolated auth script below.
-logoutButton.addEventListener("click",async()=>{try{await fetch(AUTH_API+"/logout",{method:"POST",headers:{Authorization:"Bearer "+authToken}});}catch{}authToken="";sessionStorage.removeItem("tillbot_session");logoutButton.hidden=true;adminBadge.hidden=true;gate.hidden=false;setAuthMode("login");document.title="TILLBOT | Minecraft Server";});
-async function checkExistingSession(){if(!authToken){gate.hidden=false;return;}try{const response=await fetch(AUTH_API+"/me",{headers:{Authorization:"Bearer "+authToken}});if(!response.ok)throw new Error("Session expired");const data=await response.json();enterSite(data.username,data.isAdmin);}catch{sessionStorage.removeItem("tillbot_session");authToken="";gate.hidden=false;}}
+logoutButton.addEventListener("click",async()=>{try{await fetch(AUTH_API+"/logout",{method:"POST",headers:{Authorization:"Bearer "+authToken}});}catch{}authToken="";try{localStorage.removeItem("tillbot_session");}catch{}sessionStorage.removeItem("tillbot_session");logoutButton.hidden=true;adminBadge.hidden=true;gate.hidden=false;setAuthMode("login");document.title="TILLBOT | Minecraft Server";});
+async function checkExistingSession(){if(!authToken){gate.hidden=false;return;}try{const response=await fetch(AUTH_API+"/me",{headers:{Authorization:"Bearer "+authToken}});if(!response.ok)throw new Error("Session expired");const data=await response.json();enterSite(data.username,data.isAdmin);}catch{sessionStorage.removeItem("tillbot_session");try{localStorage.removeItem("tillbot_session");}catch{}authToken="";gate.hidden=false;}}
 checkExistingSession();
 const api="https://tillbot-status-api.onrender.com/api/status";
 const dot=document.getElementById("dot"),statusText=document.getElementById("status"),players=document.getElementById("players"),playerLabel=document.getElementById("player-label"),updated=document.getElementById("updated"),refresh=document.getElementById("refresh");
@@ -160,7 +160,7 @@ refresh.addEventListener("click",updateStatus);document.querySelectorAll("[data-
     return data;
   }
   function finish(data){
-    try{sessionStorage.setItem("tillbot_session",data.token);}catch(_){}
+    try{localStorage.setItem("tillbot_session",data.token);}catch(_){}try{sessionStorage.setItem("tillbot_session",data.token);}catch(_){}
     try{authToken=data.token;}catch(_){}
     if(typeof enterSite==="function"){enterSite(data.username,!!data.isAdmin);return;}
     gate.hidden=true;
