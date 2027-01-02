@@ -59,6 +59,19 @@ async function initDb() {
       purchased_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
     CREATE INDEX IF NOT EXISTS rank_purchases_date_idx ON rank_purchases(purchased_at DESC);
+    CREATE TABLE IF NOT EXISTS supporter_applications (
+      id BIGSERIAL PRIMARY KEY,
+      user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      account_username VARCHAR(24) NOT NULL,
+      minecraft_username VARCHAR(24) NOT NULL,
+      reason TEXT NOT NULL,
+      experience TEXT NOT NULL DEFAULT '',
+      availability TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','accepted','rejected')),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      reviewed_at TIMESTAMPTZ
+    );
+    CREATE INDEX IF NOT EXISTS supporter_applications_date_idx ON supporter_applications(created_at DESC);
     CREATE TABLE IF NOT EXISTS tcoin_quest_claims (
       user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       quest_date DATE NOT NULL,
@@ -248,6 +261,45 @@ app.get("/api/ranks/me", requireAuth, async (req, res) => {
     res.status(500).json({ error: "Rang konnte nicht geladen werden." });
   }
 });
+
+app.post("/api/supporter/apply", requireAuth, async (req, res) => {
+  const { minecraftUsername, reason, experience = "", availability } = req.body ?? {};
+  if (typeof minecraftUsername !== "string" || !/^[A-Za-z0-9_]{3,24}$/.test(minecraftUsername) || typeof reason !== "string" || reason.trim().length < 30 || reason.length > 1200 || typeof experience !== "string" || experience.length > 800 || typeof availability !== "string" || !availability.trim() || availability.length > 160) return res.status(400).json({ error: "Bitte prüfe deine Angaben. Die Motivation muss mindestens 30 Zeichen haben." });
+  try {
+    const existing = await pool.query("SELECT id FROM supporter_applications WHERE user_id=$1 AND status='pending' LIMIT 1", [req.user.id]);
+    if (existing.rowCount) return res.status(409).json({ error: "Du hast bereits eine offene Bewerbung." });
+    await pool.query("INSERT INTO supporter_applications(user_id,account_username,minecraft_username,reason,experience,availability) VALUES($1,$2,$3,$4,$5,$6)", [req.user.id, req.user.username, minecraftUsername.trim(), reason.trim(), experience.trim(), availability.trim()]);
+    res.status(201).json({ ok: true });
+  } catch (error) {
+    console.error("Supporter application failed:", error.message);
+    res.status(500).json({ error: "Bewerbung konnte gerade nicht gespeichert werden." });
+  }
+});
+app.get("/api/admin/supporter-applications", requireAuth, async (req, res) => {
+  if (!req.user.isAdmin) return res.status(403).json({ error: "Keine Berechtigung." });
+  try {
+    const result = await pool.query("SELECT id,account_username,minecraft_username,reason,experience,availability,status,created_at FROM supporter_applications ORDER BY created_at DESC LIMIT 200");
+    res.set("Cache-Control", "no-store");
+    res.json({ applications: result.rows });
+  } catch (error) {
+    console.error("Supporter applications lookup failed:", error.message);
+    res.status(500).json({ error: "Bewerbungen konnten nicht geladen werden." });
+  }
+});
+app.patch("/api/admin/supporter-applications/:id", requireAuth, async (req, res) => {
+  if (!req.user.isAdmin) return res.status(403).json({ error: "Keine Berechtigung." });
+  const id = Number(req.params.id), nextStatus = req.body?.status;
+  if (!Number.isSafeInteger(id) || id < 1 || !["accepted", "rejected"].includes(nextStatus)) return res.status(400).json({ error: "Ungültige Entscheidung." });
+  try {
+    const result = await pool.query("UPDATE supporter_applications SET status=$2,reviewed_at=NOW() WHERE id=$1 AND status='pending' RETURNING id,status", [id, nextStatus]);
+    if (!result.rowCount) return res.status(404).json({ error: "Offene Bewerbung nicht gefunden." });
+    res.json({ ok: true, application: result.rows[0] });
+  } catch (error) {
+    console.error("Supporter application review failed:", error.message);
+    res.status(500).json({ error: "Entscheidung konnte nicht gespeichert werden." });
+  }
+});
+
 app.get("/api/admin/purchases", requireAuth, async (req, res) => {
   if (!req.user.isAdmin) return res.status(403).json({ error: "Keine Berechtigung." });
   try {
