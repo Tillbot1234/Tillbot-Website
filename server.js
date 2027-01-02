@@ -187,8 +187,9 @@ function getDailyQuest(dateText) {
   return DAILY_QUESTS[((day % DAILY_QUESTS.length) + DAILY_QUESTS.length) % DAILY_QUESTS.length];
 }
 function normalizeQuestAnswer(value) {
-  return String(value || "").trim().toLocaleLowerCase("de-DE").normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").replace(/\\s+/g, " ");
+  return String(value || "").trim().toLocaleLowerCase("de-DE").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ");
 }
+
 app.get("/api/quests/daily", requireAuth, async (req, res) => {
   try {
     const day = await pool.query("SELECT CURRENT_DATE::text AS today");
