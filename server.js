@@ -58,6 +58,14 @@ async function initDb() {
       purchased_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
     CREATE INDEX IF NOT EXISTS rank_purchases_date_idx ON rank_purchases(purchased_at DESC);
+    CREATE TABLE IF NOT EXISTS tcoin_quest_claims (
+      user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      quest_date DATE NOT NULL,
+      quest_key TEXT NOT NULL,
+      reward BIGINT NOT NULL CHECK (reward > 0),
+      claimed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      PRIMARY KEY (user_id, quest_date, quest_key)
+    );
   `);
 }
 const hashToken = token => createHash("sha256").update(token).digest("hex");
@@ -160,6 +168,69 @@ app.get("/api/coins/me", requireAuth, async (req, res) => {
     await client.query("ROLLBACK");
     console.error("T-Coins balance failed:", error.message);
     res.status(500).json({ error: "T-Coins konnten gerade nicht geladen werden." });
+  } finally {
+    client.release();
+  }
+});
+
+const DAILY_QUESTS = [
+  { question: "Welcher Gegenstand wird zum Zähmen von Wölfen benötigt?", answers: ["knochen", "knochen"], key: "wolf-knochen" },
+  { question: "Wie heißt die Dimension mit dem Enderdrachen?", answers: ["das ende", "ende", "the end"], key: "dimension-ende" },
+  { question: "Welches Erz benötigt man für Diamanten?", answers: ["diamantenerz", "diamant erz", "diamant"], key: "diamantenerz" },
+  { question: "Welcher Mob explodiert, wenn er Spielern nahe kommt?", answers: ["creeper"], key: "creeper" },
+  { question: "Was braucht man, um ein Netherportal zu entzünden?", answers: ["feuerzeug", "feuerstein und stahl"], key: "feuerzeug" },
+  { question: "Wie heißt der Händler-Mob mit grüner Kleidung?", answers: ["wandernder händler", "wanderhaendler", "wandernderhaendler"], key: "wandernder-haendler" },
+  { question: "Welches Material erhält man beim Abbauen von Kohleerz?", answers: ["kohle"], key: "kohle" }
+];
+function getDailyQuest(dateText) {
+  const day = Math.floor(Date.parse(dateText + "T00:00:00Z") / 86400000);
+  return DAILY_QUESTS[((day % DAILY_QUESTS.length) + DAILY_QUESTS.length) % DAILY_QUESTS.length];
+}
+function normalizeQuestAnswer(value) {
+  return String(value || "").trim().toLocaleLowerCase("de-DE").normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").replace(/\\s+/g, " ");
+}
+app.get("/api/quests/daily", requireAuth, async (req, res) => {
+  try {
+    const day = await pool.query("SELECT CURRENT_DATE::text AS today");
+    const quest = getDailyQuest(day.rows[0].today);
+    const claim = await pool.query("SELECT 1 FROM tcoin_quest_claims WHERE user_id=$1 AND quest_date=CURRENT_DATE AND quest_key=$2", [req.user.id, quest.key]);
+    res.set("Cache-Control", "no-store");
+    res.json({ question: quest.question, reward: 25, claimed: claim.rowCount > 0 });
+  } catch (error) {
+    console.error("Daily quest lookup failed:", error.message);
+    res.status(500).json({ error: "Tagesquest konnte nicht geladen werden." });
+  }
+});
+app.post("/api/quests/daily/claim", requireAuth, async (req, res) => {
+  const answer = typeof req.body?.answer === "string" ? req.body.answer.slice(0, 80) : "";
+  if (!answer.trim()) return res.status(400).json({ error: "Bitte gib eine Antwort ein." });
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const day = await client.query("SELECT CURRENT_DATE::text AS today");
+    const quest = getDailyQuest(day.rows[0].today);
+    const normalized = normalizeQuestAnswer(answer);
+    if (!quest.answers.some(value => normalizeQuestAnswer(value) === normalized)) {
+      await client.query("ROLLBACK");
+      return res.status(400).json({ error: "Leider nicht richtig. Versuch es noch einmal!" });
+    }
+    const inserted = await client.query(
+      "INSERT INTO tcoin_quest_claims(user_id,quest_date,quest_key,reward) VALUES($1,CURRENT_DATE,$2,25) ON CONFLICT DO NOTHING RETURNING reward",
+      [req.user.id, quest.key]
+    );
+    if (!inserted.rowCount) {
+      await client.query("ROLLBACK");
+      return res.status(409).json({ error: "Diese Tagesquest hast du bereits abgeschlossen." });
+    }
+    await client.query("INSERT INTO tcoin_wallets(user_id,balance) VALUES($1,0) ON CONFLICT(user_id) DO NOTHING", [req.user.id]);
+    const wallet = await client.query("UPDATE tcoin_wallets SET balance=balance+25 WHERE user_id=$1 RETURNING balance", [req.user.id]);
+    await client.query("COMMIT");
+    res.set("Cache-Control", "no-store");
+    res.json({ ok: true, reward: 25, balance: Number(wallet.rows[0].balance) });
+  } catch (error) {
+    await client.query("ROLLBACK");
+    console.error("Daily quest claim failed:", error.message);
+    res.status(500).json({ error: "Quest konnte gerade nicht abgeschlossen werden." });
   } finally {
     client.release();
   }
