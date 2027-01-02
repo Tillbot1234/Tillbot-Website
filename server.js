@@ -47,18 +47,22 @@ async function initDb() {
     );
     CREATE TABLE IF NOT EXISTS user_ranks (
       user_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-      rank_key TEXT NOT NULL DEFAULT 'player' CHECK (rank_key IN ('player','vipplus','supreme')),
+      rank_key TEXT NOT NULL DEFAULT 'player' CHECK (rank_key IN ('player','vipplus','supreme','titan')),
       purchased_at TIMESTAMPTZ
     );
     CREATE TABLE IF NOT EXISTS rank_purchases (
       id BIGSERIAL PRIMARY KEY,
       user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       username VARCHAR(24) NOT NULL,
-      rank_key TEXT NOT NULL CHECK (rank_key IN ('vipplus','supreme')),
+      rank_key TEXT NOT NULL CHECK (rank_key IN ('vipplus','supreme','titan')),
       price BIGINT NOT NULL,
       purchased_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
     CREATE INDEX IF NOT EXISTS rank_purchases_date_idx ON rank_purchases(purchased_at DESC);
+    ALTER TABLE user_ranks DROP CONSTRAINT IF EXISTS user_ranks_rank_key_check;
+    ALTER TABLE user_ranks ADD CONSTRAINT user_ranks_rank_key_check CHECK (rank_key IN ('player','vipplus','supreme','titan'));
+    ALTER TABLE rank_purchases DROP CONSTRAINT IF EXISTS rank_purchases_rank_key_check;
+    ALTER TABLE rank_purchases ADD CONSTRAINT rank_purchases_rank_key_check CHECK (rank_key IN ('vipplus','supreme','titan'));
     CREATE TABLE IF NOT EXISTS supporter_applications (
       id BIGSERIAL PRIMARY KEY,
       user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -320,7 +324,7 @@ app.post("/api/admin/console", requireAuth, async (req, res) => {
   if (!raw || raw.length > 160) return res.status(400).json({ error: "Befehl fehlt oder ist zu lang." });
   const parts = raw.replace(/^\//, "").split(/\s+/);
   const command = (parts.shift() || "").toLowerCase();
-  const usage = "Befehle: /help | /balance <konto> | /coins add <konto> <menge> | /coins set <konto> <menge> | /coins remove <konto> <menge> | /rank set <konto> <player|vipplus|supreme>";
+  const usage = "Befehle: /help | /balance <konto> | /coins add <konto> <menge> | /coins set <konto> <menge> | /coins remove <konto> <menge> | /rank set <konto> <player|vipplus|supreme|titan>";
   try {
     if (command === "help") return res.json({ output: usage });
     if (command === "balance") {
@@ -356,7 +360,7 @@ app.post("/api/admin/console", requireAuth, async (req, res) => {
       finally { client.release(); }
     }
     if (command === "rank") {
-      if ((parts[0] || "").toLowerCase() !== "set" || parts.length !== 3 || !["player","vipplus","supreme"].includes((parts[2] || "").toLowerCase())) {
+      if ((parts[0] || "").toLowerCase() !== "set" || parts.length !== 3 || !["player","vipplus","supreme","titan"].includes((parts[2] || "").toLowerCase())) {
         return res.status(400).json({ error: "Verwendung: /rank set <konto> <player|vipplus|supreme>" });
       }
       const user = await pool.query("SELECT id,username FROM users WHERE LOWER(username)=LOWER($1)", [parts[1]]);
@@ -373,7 +377,7 @@ app.post("/api/admin/console", requireAuth, async (req, res) => {
 });
 
 app.post("/api/ranks/purchase", requireAuth, async (req, res) => {
-  const prices = { vipplus: 1000, supreme: 3500 };
+  const prices = { vipplus: 1000, supreme: 3500, titan: 5000 };
   const rank = req.body?.rank;
   if (!Object.hasOwn(prices, rank)) return res.status(400).json({ error: "Ungültiger Rang." });
   const client = await pool.connect();
@@ -383,7 +387,7 @@ app.post("/api/ranks/purchase", requireAuth, async (req, res) => {
     await client.query("INSERT INTO user_ranks(user_id,rank_key) VALUES($1,'player') ON CONFLICT(user_id) DO NOTHING", [req.user.id]);
     const wallet = await client.query("SELECT balance FROM tcoin_wallets WHERE user_id=$1 FOR UPDATE", [req.user.id]);
     const current = await client.query("SELECT rank_key FROM user_ranks WHERE user_id=$1 FOR UPDATE", [req.user.id]);
-    const order = { player: 0, vipplus: 1, supreme: 2 };
+    const order = { player: 0, vipplus: 1, supreme: 2, titan: 3 };
     if (order[current.rows[0].rank_key] >= order[rank]) {
       await client.query("ROLLBACK");
       return res.status(409).json({ error: "Du besitzt diesen Rang bereits oder einen höheren." });
